@@ -1,0 +1,6 @@
+{
+  "name": "PC Launcher",
+  "description": "PC-style desktop launcher for Android with widgets, taskbar, start menu, and device service apps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
