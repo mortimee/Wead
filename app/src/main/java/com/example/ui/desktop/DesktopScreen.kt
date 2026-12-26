@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -48,6 +49,7 @@ import com.example.model.DesktopCustomization
 import com.example.model.LauncherColors
 import com.example.model.LauncherThemes
 import com.example.ui.apps.DrumSetApp
+import com.example.ui.apps.FileManagerApp
 import com.example.ui.apps.MemoryGameApp
 import com.example.ui.apps.PianoApp
 import com.example.ui.apps.SnakeGameApp
@@ -141,7 +143,9 @@ fun DesktopScreen() {
 
     fun launchApp(app: AppInfo) {
         try {
-            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
             if (intent != null) {
                 context.startActivity(intent)
             } else {
@@ -149,6 +153,19 @@ fun DesktopScreen() {
             }
         } catch (_: Exception) {
             Toast.makeText(context, "Error launching app", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Real launcher behavior: pressing Back on the home screen closes any overlay or does nothing
+    BackHandler(enabled = true) {
+        when {
+            activeBuiltInApp != null -> activeBuiltInApp = null
+            activeDialog != null -> activeDialog = null
+            isCustomizationOpen -> isCustomizationOpen = false
+            isQuickPanelOpen -> isQuickPanelOpen = false
+            isAppsTrayOpen -> isAppsTrayOpen = false
+            isStartMenuOpen -> isStartMenuOpen = false
+            // Otherwise stay on home screen (do nothing)
         }
     }
 
@@ -194,8 +211,12 @@ fun DesktopScreen() {
         DesktopShortcut("Launcher..", Icons.Default.Settings, "settings")
     )
 
-    // Full-screen built-in Music & Game apps run directly on the launcher screen
+    // Full-screen built-in File Manager, Music & Game apps run directly on the launcher screen
     when (activeBuiltInApp) {
+        "files" -> {
+            FileManagerApp(accentColor = activeAccent, initialTab = 0, onClose = { activeBuiltInApp = null })
+            return
+        }
         "piano" -> {
             PianoApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
             return
@@ -284,7 +305,7 @@ fun DesktopScreen() {
                                 when (shortcut.actionType) {
                                     "user" -> activeDialog = "user"
                                     "locked" -> activeDialog = "locked"
-                                    "this_pc" -> activeDialog = "this_pc"
+                                    "this_pc" -> activeBuiltInApp = "files"
                                     "flash" -> {
                                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                                             try {
@@ -467,8 +488,12 @@ fun DesktopScreen() {
                     showMedia = customization.showMediaWidget,
                     onOpenSearch = {
                         try {
-                            context.startActivity(Intent(Intent.ACTION_WEB_SEARCH))
+                            context.startActivity(Intent(Intent.ACTION_WEB_SEARCH).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         } catch (_: Exception) {}
+                    },
+                    onOpenMusic = {
+                        closePopups()
+                        activeBuiltInApp = "files"
                     }
                 )
 
@@ -639,6 +664,7 @@ fun DesktopScreen() {
                         "quick_panel" -> isQuickPanelOpen = true
                         "apps_tray" -> isAppsTrayOpen = true
                         "start_menu" -> isStartMenuOpen = true
+                        "this_pc" -> activeBuiltInApp = "files"
                         else -> activeDialog = menuId
                     }
                 },

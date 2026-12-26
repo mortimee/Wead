@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.utils.AudioPlayerController
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.*
@@ -31,14 +33,15 @@ fun WidgetsStack(
     showSearch: Boolean = true,
     showClock: Boolean = true,
     showMedia: Boolean = true,
-    onOpenSearch: () -> Unit = {}
+    onOpenSearch: () -> Unit = {},
+    onOpenMusic: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val playbackState by AudioPlayerController.state.collectAsStateWithLifecycle()
     var currentTime by remember { mutableStateOf("") }
     var currentDate by remember { mutableStateOf("") }
     var batteryLevel by remember { mutableStateOf(50) }
     var isCharging by remember { mutableStateOf(false) }
-    var isPlayingMusic by remember { mutableStateOf(true) }
 
     // Live clock & battery ticker
     LaunchedEffect(Unit) {
@@ -189,12 +192,13 @@ fun WidgetsStack(
             }
         }
 
-        // 3. Media Player Widget
+        // 3. Media Player Widget (connected to real AudioPlayerController)
         if (showMedia) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp)),
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onOpenMusic() },
                 color = widgetColor.copy(alpha = 0.72f),
                 shadowElevation = 4.dp
             ) {
@@ -224,16 +228,18 @@ fun WidgetsStack(
                         Spacer(modifier = Modifier.width(8.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "PC Launcher Audio",
+                                text = playbackState.currentTrack?.title ?: "Phone Music & Audio",
                                 color = Color.White,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1
                             )
                             Text(
-                                text = if (isPlayingMusic) "Ready to play" else "Paused",
+                                text = playbackState.currentTrack?.artist
+                                    ?: "Tap to browse & play audio",
                                 color = Color.White.copy(alpha = 0.7f),
-                                fontSize = 10.sp
+                                fontSize = 10.sp,
+                                maxLines = 1
                             )
                         }
                     }
@@ -245,7 +251,7 @@ fun WidgetsStack(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = {}) {
+                        IconButton(onClick = { AudioPlayerController.playPrevious(context) }) {
                             Icon(
                                 imageIcons.SkipPrevious,
                                 contentDescription = "Previous",
@@ -253,15 +259,21 @@ fun WidgetsStack(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                        IconButton(onClick = { isPlayingMusic = !isPlayingMusic }) {
+                        IconButton(onClick = {
+                            if (playbackState.currentTrack != null) {
+                                AudioPlayerController.togglePlayPause()
+                            } else {
+                                onOpenMusic()
+                            }
+                        }) {
                             Icon(
-                                if (isPlayingMusic) imageIcons.Pause else imageIcons.Play,
+                                if (playbackState.isPlaying) imageIcons.Pause else imageIcons.Play,
                                 contentDescription = "Play/Pause",
                                 tint = Color.White,
                                 modifier = Modifier.size(26.dp)
                             )
                         }
-                        IconButton(onClick = {}) {
+                        IconButton(onClick = { AudioPlayerController.playNext(context) }) {
                             Icon(
                                 imageIcons.SkipNext,
                                 contentDescription = "Next",

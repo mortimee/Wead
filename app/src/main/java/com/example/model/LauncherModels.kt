@@ -2,6 +2,7 @@ package com.example.model
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Grid3x3
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Piano
@@ -169,6 +170,7 @@ data class BuiltInApp(
 
 object BuiltInApps {
     val all: List<BuiltInApp> = listOf(
+        BuiltInApp("files", "Files", "Media", Icons.Default.FolderOpen, Color(0xFF4FC3F7)),
         BuiltInApp("piano", "Piano", "Music", Icons.Default.Piano, Color(0xFFFFD54F)),
         BuiltInApp("drums", "Drum Set", "Music", Icons.Default.MusicNote, Color(0xFFFF6D00)),
         BuiltInApp("tictactoe", "Tic-Tac-Toe", "Game", Icons.Default.Grid3x3, Color(0xFF00E5FF)),
