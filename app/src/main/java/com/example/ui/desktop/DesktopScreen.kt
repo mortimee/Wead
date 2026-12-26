@@ -10,6 +10,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -27,9 +28,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -37,6 +42,7 @@ import com.example.model.AppInfo
 import com.example.ui.dialogs.*
 import com.example.ui.quickpanel.QuickPanelPopup
 import com.example.ui.startmenu.StartMenu
+import com.example.ui.taskbar.AppsTrayPopup
 import com.example.ui.taskbar.Taskbar
 import com.example.ui.widgets.WidgetsStack
 import com.example.utils.AppLoader
@@ -48,19 +54,49 @@ data class DesktopShortcut(
     val packageName: String? = null
 )
 
+private const val PREFS_NAME = "pc_launcher_prefs"
+private const val KEY_PINNED_APPS = "pinned_desktop_apps"
+
 @Composable
 fun DesktopScreen() {
     val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
+    var pinnedPackages by remember {
+        mutableStateOf(prefs.getStringSet(KEY_PINNED_APPS, emptySet())?.toSet() ?: emptySet())
+    }
     var isStartMenuOpen by remember { mutableStateOf(false) }
+    var isAppsTrayOpen by remember { mutableStateOf(false) }
     var isQuickPanelOpen by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<String?>(null) }
     var isFlashlightOn by remember { mutableStateOf(false) }
     var currentTheme by remember { mutableStateOf("default") }
 
+    fun savePinnedPackages(updated: Set<String>) {
+        pinnedPackages = updated
+        prefs.edit().putStringSet(KEY_PINNED_APPS, updated).apply()
+    }
+
+    fun launchApp(app: AppInfo) {
+        try {
+            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
+            if (intent != null) {
+                context.startActivity(intent)
+            } else {
+                Toast.makeText(context, "Cannot launch ${app.appName}", Toast.LENGTH_SHORT).show()
+            }
+        } catch (e: Exception) {
+            Toast.makeText(context, "Error launching app", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // Load installed apps & device service apps
     LaunchedEffect(Unit) {
         apps = AppLoader.getInstalledApps(context)
+    }
+
+    val pinnedApps = remember(apps, pinnedPackages) {
+        apps.filter { pinnedPackages.contains(it.packageName) }
     }
 
     // Flashlight permission & toggle
@@ -128,23 +164,26 @@ fun DesktopScreen() {
             )
         }
 
-        // Main Desktop Layout: Icons on left/center, Widgets on right
+        // Main Desktop Layout: Scrollable icons on left, Widgets on right
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = 54.dp, top = 24.dp, start = 12.dp, end = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(bottom = 54.dp, top = 8.dp, start = 6.dp, end = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Desktop Shortcuts Grid
+            // Desktop Shortcuts & Pinned Phone Apps Grid (scrollable)
             LazyVerticalGrid(
-                columns = GridCells.Fixed(4),
+                columns = GridCells.Fixed(2),
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(340.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .width(156.dp)
+                    .testTag("desktop_icons_grid"),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(desktopShortcuts) { shortcut ->
+                items(desktopShortcuts, key = { "shortcut_${it.actionType}" }) { shortcut ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
@@ -197,11 +236,11 @@ fun DesktopScreen() {
                                     "settings" -> activeDialog = "settings"
                                 }
                             }
-                            .padding(6.dp)
+                            .padding(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(52.dp)
+                                .size(48.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Color.Black.copy(alpha = 0.4f)),
                             contentAlignment = Alignment.Center
@@ -224,13 +263,61 @@ fun DesktopScreen() {
                                 modifier = Modifier.size(28.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = shortcut.title,
                             color = Color.Red,
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                // Pinned phone apps added from the taskbar up-arrow Apps Tray
+                items(pinnedApps, key = { "app_${it.packageName}" }) { app ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { launchApp(app) }
+                            .padding(4.dp)
+                            .testTag("desktop_app_${app.packageName}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.Black.copy(alpha = 0.4f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val bitmap = app.bitmapIcon
+                            if (bitmap != null) {
+                                Image(
+                                    bitmap = bitmap.asImageBitmap(),
+                                    contentDescription = app.appName,
+                                    modifier = Modifier.size(34.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.Android,
+                                    contentDescription = app.appName,
+                                    tint = Color(0xFF00E676),
+                                    modifier = Modifier.size(28.dp)
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = app.appName,
+                            color = Color.Red,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -238,7 +325,9 @@ fun DesktopScreen() {
 
             // Right-side Widgets Stack
             WidgetsStack(
-                modifier = Modifier.fillMaxHeight(),
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight(),
                 onOpenSearch = {
                     try {
                         val intent = Intent(Intent.ACTION_WEB_SEARCH)
@@ -250,7 +339,11 @@ fun DesktopScreen() {
 
         // Bottom Taskbar
         Taskbar(
-            onToggleStartMenu = { isStartMenuOpen = !isStartMenuOpen },
+            onToggleStartMenu = {
+                isAppsTrayOpen = false
+                isQuickPanelOpen = false
+                isStartMenuOpen = !isStartMenuOpen
+            },
             onOpenBrowser = {
                 try {
                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
@@ -270,10 +363,20 @@ fun DesktopScreen() {
                     context.startActivity(Intent(Intent.ACTION_DIAL))
                 } catch (e: Exception) {}
             },
+            onToggleAppsTray = {
+                isStartMenuOpen = false
+                isQuickPanelOpen = false
+                isAppsTrayOpen = !isAppsTrayOpen
+            },
             onOpenQuickPanel = {
+                isStartMenuOpen = false
+                isAppsTrayOpen = false
                 isQuickPanelOpen = !isQuickPanelOpen
             },
-            modifier = Modifier.align(Alignment.BottomCenter)
+            isAppsTrayOpen = isAppsTrayOpen,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
         )
 
         // Start Menu Drawer Overlay
@@ -287,16 +390,7 @@ fun DesktopScreen() {
                     apps = apps,
                     onAppClick = { app ->
                         isStartMenuOpen = false
-                        try {
-                            val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)
-                            if (intent != null) {
-                                context.startActivity(intent)
-                            } else {
-                                Toast.makeText(context, "Cannot launch ${app.appName}", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (e: Exception) {
-                            Toast.makeText(context, "Error launching app", Toast.LENGTH_SHORT).show()
-                        }
+                        launchApp(app)
                     },
                     onOpenSettings = {
                         isStartMenuOpen = false
@@ -305,12 +399,51 @@ fun DesktopScreen() {
                     onDismiss = { isStartMenuOpen = false },
                     modifier = Modifier
                         .align(Alignment.BottomStart)
+                        .navigationBarsPadding()
                         .padding(start = 8.dp, bottom = 60.dp)
                 )
             }
         }
 
-        // Quick Panel Popup (Bottom Right Popup)
+        // Scrollable Phone Apps Tray Popup (Taskbar Up Arrow Button)
+        if (isAppsTrayOpen) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clickable { isAppsTrayOpen = false }
+            ) {
+                AppsTrayPopup(
+                    apps = apps,
+                    pinnedPackages = pinnedPackages,
+                    onAppClick = { app ->
+                        isAppsTrayOpen = false
+                        launchApp(app)
+                    },
+                    onTogglePin = { app ->
+                        val updated = if (pinnedPackages.contains(app.packageName)) {
+                            pinnedPackages - app.packageName
+                        } else {
+                            pinnedPackages + app.packageName
+                        }
+                        savePinnedPackages(updated)
+                    },
+                    onPinAll = {
+                        savePinnedPackages(apps.map { it.packageName }.toSet())
+                        Toast.makeText(context, "All phone apps added to launcher screen", Toast.LENGTH_SHORT).show()
+                    },
+                    onClearPinned = {
+                        savePinnedPackages(emptySet())
+                    },
+                    onDismiss = { isAppsTrayOpen = false },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 10.dp, bottom = 60.dp)
+                )
+            }
+        }
+
+        // Quick Panel Popup (Bottom Right Message Button)
         if (isQuickPanelOpen) {
             Box(
                 modifier = Modifier
@@ -321,6 +454,7 @@ fun DesktopScreen() {
                     onDismiss = { isQuickPanelOpen = false },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
                         .padding(end = 12.dp, bottom = 60.dp)
                 )
             }

@@ -58,7 +58,7 @@ fun PasswordLockScreen(
                 )
 
                 Text(
-                    text = "Enter installation password (57006584) to unlock launcher:",
+                    text = "Enter your access password to unlock the launcher:",
                     color = Color.Gray,
                     fontSize = 12.sp
                 )
@@ -85,7 +85,7 @@ fun PasswordLockScreen(
 
                 if (errorMessage) {
                     Text(
-                        text = "Incorrect password! Try 57006584",
+                        text = "Incorrect password. Please try again.",
                         color = Color.Red,
                         fontSize = 11.sp
                     )

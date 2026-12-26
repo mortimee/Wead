@@ -69,8 +69,8 @@ fun WidgetsStack(
 
     Column(
         modifier = modifier
-            .width(280.dp)
-            .padding(8.dp),
+            .widthIn(max = 280.dp)
+            .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 1. Google Search Bar Widget

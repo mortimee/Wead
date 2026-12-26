@@ -1,8 +1,5 @@
 package com.example.ui.taskbar
 
-import android.content.Context
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,7 +12,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
@@ -28,10 +25,11 @@ fun Taskbar(
     onOpenBrowser: () -> Unit,
     onOpenChat: () -> Unit,
     onOpenCall: () -> Unit,
+    onToggleAppsTray: () -> Unit,
     onOpenQuickPanel: () -> Unit,
+    isAppsTrayOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     var timeStr by remember { mutableStateOf("") }
     var dateStr by remember { mutableStateOf("") }
 
@@ -54,19 +52,18 @@ fun Taskbar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp),
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             // Left Taskbar Icons (Start, Edge, Chat, Phone)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Start Menu Button (Windows 4 squares style)
                 IconButton(
                     onClick = onToggleStartMenu,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.testTag("taskbar_start_button")
                 ) {
                     Box(
                         modifier = Modifier
@@ -83,10 +80,9 @@ fun Taskbar(
                     }
                 }
 
-                // Edge Browser Shortcut
                 IconButton(
                     onClick = onOpenBrowser,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.testTag("taskbar_browser_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Language,
@@ -96,10 +92,9 @@ fun Taskbar(
                     )
                 }
 
-                // Chat Shortcut
                 IconButton(
                     onClick = onOpenChat,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.testTag("taskbar_chat_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Chat,
@@ -109,15 +104,14 @@ fun Taskbar(
                     )
                 }
 
-                // Phone Shortcut
                 IconButton(
                     onClick = onOpenCall,
-                    modifier = Modifier.size(44.dp)
+                    modifier = Modifier.testTag("taskbar_call_button")
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(32.dp)
-                            .background(Color(0xFF00BCD4), RoundedCornerShape(16.dp)),
+                            .size(30.dp)
+                            .background(Color(0xFF00BCD4), RoundedCornerShape(15.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -130,31 +124,29 @@ fun Taskbar(
                 }
             }
 
-            // Right Taskbar Icons (Tray Arrow, Clock & Date, Bottom Right Message Button for Quick Panel)
+            // Right Taskbar Icons (Apps Tray Up Arrow, Clock & Date, Quick Panel Button)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                // Tray expand arrow
                 IconButton(
-                    onClick = onOpenQuickPanel,
-                    modifier = Modifier.size(36.dp)
+                    onClick = onToggleAppsTray,
+                    modifier = Modifier.testTag("taskbar_apps_tray_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Tray",
-                        tint = Color.White.copy(alpha = 0.8f),
-                        modifier = Modifier.size(20.dp)
+                        imageVector = if (isAppsTrayOpen) Icons.Default.KeyboardArrowDown else Icons.Default.KeyboardArrowUp,
+                        contentDescription = if (isAppsTrayOpen) "Close phone apps tray" else "Open phone apps tray",
+                        tint = if (isAppsTrayOpen) Color(0xFF00B0FF) else Color.White.copy(alpha = 0.9f),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                // Clock & Date display
                 Column(
                     horizontalAlignment = Alignment.End,
                     modifier = Modifier
                         .clip(RoundedCornerShape(4.dp))
                         .clickable { onOpenQuickPanel() }
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = timeStr.ifEmpty { "10:17 pm" },
@@ -168,10 +160,9 @@ fun Taskbar(
                     )
                 }
 
-                // Bottom Right Message / Quick Panel Button
                 IconButton(
                     onClick = onOpenQuickPanel,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.testTag("taskbar_quick_panel_button")
                 ) {
                     Icon(
                         imageVector = Icons.Default.ModeComment,
