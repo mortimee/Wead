@@ -13,11 +13,14 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -30,6 +33,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -39,6 +43,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.model.AppInfo
+import com.example.model.BuiltInApps
+import com.example.model.DesktopCustomization
+import com.example.model.LauncherColors
+import com.example.model.LauncherThemes
+import com.example.ui.apps.DrumSetApp
+import com.example.ui.apps.MemoryGameApp
+import com.example.ui.apps.PianoApp
+import com.example.ui.apps.SnakeGameApp
+import com.example.ui.apps.TicTacToeApp
 import com.example.ui.dialogs.*
 import com.example.ui.quickpanel.QuickPanelPopup
 import com.example.ui.startmenu.StartMenu
@@ -61,6 +74,48 @@ private const val KEY_PINNED_APPS = "pinned_desktop_apps"
 fun DesktopScreen() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
+
+    var customization by remember {
+        mutableStateOf(
+            DesktopCustomization(
+                themeId = prefs.getString("theme_id", "default") ?: "default",
+                labelColorId = prefs.getString("label_color_id", "theme") ?: "theme",
+                accentColorId = prefs.getString("accent_color_id", "theme") ?: "theme",
+                iconSizeDp = prefs.getInt("icon_size_dp", 48),
+                gridColumns = prefs.getInt("grid_columns", 2),
+                showSearchWidget = prefs.getBoolean("show_search_widget", true),
+                showClockWidget = prefs.getBoolean("show_clock_widget", true),
+                showMediaWidget = prefs.getBoolean("show_media_widget", true),
+                showWallpaperLines = prefs.getBoolean("show_wallpaper_lines", true),
+                taskbarTransparent = prefs.getBoolean("taskbar_transparent", false)
+            )
+        )
+    }
+
+    fun updateCustomization(updated: DesktopCustomization) {
+        customization = updated
+        prefs.edit()
+            .putString("theme_id", updated.themeId)
+            .putString("label_color_id", updated.labelColorId)
+            .putString("accent_color_id", updated.accentColorId)
+            .putInt("icon_size_dp", updated.iconSizeDp)
+            .putInt("grid_columns", updated.gridColumns)
+            .putBoolean("show_search_widget", updated.showSearchWidget)
+            .putBoolean("show_clock_widget", updated.showClockWidget)
+            .putBoolean("show_media_widget", updated.showMediaWidget)
+            .putBoolean("show_wallpaper_lines", updated.showWallpaperLines)
+            .putBoolean("taskbar_transparent", updated.taskbarTransparent)
+            .apply()
+    }
+
+    val activeTheme = remember(customization.themeId) { LauncherThemes.findById(customization.themeId) }
+    val activeAccent = remember(customization.accentColorId, activeTheme) {
+        LauncherColors.resolveAccentColor(customization.accentColorId, activeTheme)
+    }
+    val activeLabelColor = remember(customization.labelColorId, activeTheme) {
+        LauncherColors.resolveLabelColor(customization.labelColorId, activeTheme)
+    }
+
     var apps by remember { mutableStateOf<List<AppInfo>>(emptyList()) }
     var pinnedPackages by remember {
         mutableStateOf(prefs.getStringSet(KEY_PINNED_APPS, emptySet())?.toSet() ?: emptySet())
@@ -68,9 +123,16 @@ fun DesktopScreen() {
     var isStartMenuOpen by remember { mutableStateOf(false) }
     var isAppsTrayOpen by remember { mutableStateOf(false) }
     var isQuickPanelOpen by remember { mutableStateOf(false) }
+    var isCustomizationOpen by remember { mutableStateOf(false) }
     var activeDialog by remember { mutableStateOf<String?>(null) }
+    var activeBuiltInApp by remember { mutableStateOf<String?>(null) }
     var isFlashlightOn by remember { mutableStateOf(false) }
-    var currentTheme by remember { mutableStateOf("default") }
+
+    fun closePopups() {
+        isStartMenuOpen = false
+        isAppsTrayOpen = false
+        isQuickPanelOpen = false
+    }
 
     fun savePinnedPackages(updated: Set<String>) {
         pinnedPackages = updated
@@ -85,12 +147,11 @@ fun DesktopScreen() {
             } else {
                 Toast.makeText(context, "Cannot launch ${app.appName}", Toast.LENGTH_SHORT).show()
             }
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             Toast.makeText(context, "Error launching app", Toast.LENGTH_SHORT).show()
         }
     }
 
-    // Load installed apps & device service apps
     LaunchedEffect(Unit) {
         apps = AppLoader.getInstalledApps(context)
     }
@@ -99,7 +160,6 @@ fun DesktopScreen() {
         apps.filter { pinnedPackages.contains(it.packageName) }
     }
 
-    // Flashlight permission & toggle
     val cameraManager = remember { context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager }
     val cameraPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -112,13 +172,12 @@ fun DesktopScreen() {
                     cameraManager.setTorchMode(cameraId, isFlashlightOn)
                     Toast.makeText(context, "Flashlight ${if (isFlashlightOn) "ON" else "OFF"}", Toast.LENGTH_SHORT).show()
                 }
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 Toast.makeText(context, "Flashlight error", Toast.LENGTH_SHORT).show()
             }
         }
     }
 
-    // Default desktop shortcuts matching user screenshot style
     val desktopShortcuts = listOf(
         DesktopShortcut("User", Icons.Default.Person, "user"),
         DesktopShortcut("Locked A..", Icons.Default.Lock, "locked"),
@@ -135,53 +194,86 @@ fun DesktopScreen() {
         DesktopShortcut("Launcher..", Icons.Default.Settings, "settings")
     )
 
+    // Full-screen built-in Music & Game apps run directly on the launcher screen
+    when (activeBuiltInApp) {
+        "piano" -> {
+            PianoApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
+            return
+        }
+        "drums" -> {
+            DrumSetApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
+            return
+        }
+        "tictactoe" -> {
+            TicTacToeApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
+            return
+        }
+        "memory" -> {
+            MemoryGameApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
+            return
+        }
+        "snake" -> {
+            SnakeGameApp(accentColor = activeAccent, onClose = { activeBuiltInApp = null })
+            return
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                brush = when (currentTheme) {
-                    "dark" -> Brush.verticalGradient(listOf(Color(0xFF0F0F12), Color(0xFF1E1E24)))
-                    "cyberpunk" -> Brush.verticalGradient(listOf(Color(0xFF1A0033), Color(0xFF330066)))
-                    "emerald" -> Brush.verticalGradient(listOf(Color(0xFF0A2E12), Color(0xFF14532D)))
-                    else -> Brush.verticalGradient(listOf(Color(0xFF8B0000), Color(0xFF121218), Color(0xFF00008B)))
-                }
-            )
+            .background(Brush.verticalGradient(activeTheme.backgroundColors))
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onLongPress = {
+                        closePopups()
+                        isCustomizationOpen = true
+                    }
+                )
+            }
+            .testTag("launcher_desktop_root")
     ) {
-        // Futuristic abstract wallpaper lines overlay
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 3f
-            drawLine(
-                color = Color.Red.copy(alpha = 0.25f),
-                start = Offset(0f, 0f),
-                end = Offset(size.width, size.height),
-                strokeWidth = strokeWidth * 8
-            )
-            drawLine(
-                color = Color.Blue.copy(alpha = 0.25f),
-                start = Offset(0f, size.height * 0.3f),
-                end = Offset(size.width, size.height * 0.9f),
-                strokeWidth = strokeWidth * 8
-            )
+        // Futuristic diagonal accent stripes matching active theme
+        if (customization.showWallpaperLines) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                drawLine(
+                    color = activeTheme.lineColorA.copy(alpha = 0.28f),
+                    start = Offset(0f, size.height * 0.08f),
+                    end = Offset(size.width, size.height * 0.62f),
+                    strokeWidth = 34f
+                )
+                drawLine(
+                    color = activeTheme.lineColorB.copy(alpha = 0.28f),
+                    start = Offset(0f, size.height * 0.28f),
+                    end = Offset(size.width, size.height * 0.86f),
+                    strokeWidth = 34f
+                )
+                drawLine(
+                    color = activeTheme.accentColor.copy(alpha = 0.14f),
+                    start = Offset(0f, size.height * 0.45f),
+                    end = Offset(size.width, size.height * 0.98f),
+                    strokeWidth = 18f
+                )
+            }
         }
 
-        // Main Desktop Layout: Scrollable icons on left, Widgets on right
+        // Main Desktop Layout: scrollable icon grid on left, scrollable widgets on right
         Row(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(bottom = 54.dp, top = 8.dp, start = 6.dp, end = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(bottom = 56.dp, top = 8.dp, start = 6.dp, end = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // Desktop Shortcuts & Pinned Phone Apps Grid (scrollable)
+            val iconColumnWidth = if (customization.gridColumns == 3) 204.dp else 156.dp
+
             LazyVerticalGrid(
-                columns = GridCells.Fixed(2),
+                columns = GridCells.Fixed(customization.gridColumns),
                 modifier = Modifier
                     .fillMaxHeight()
-                    .width(156.dp)
+                    .width(iconColumnWidth)
                     .testTag("desktop_icons_grid"),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(desktopShortcuts, key = { "shortcut_${it.actionType}" }) { shortcut ->
                     Column(
@@ -201,18 +293,17 @@ fun DesktopScreen() {
                                                     isFlashlightOn = !isFlashlightOn
                                                     cameraManager.setTorchMode(cameraId, isFlashlightOn)
                                                 }
-                                            } catch (e: Exception) {}
+                                            } catch (_: Exception) {}
                                         } else {
                                             cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
                                         }
                                     }
-                                    "theme" -> activeDialog = "theme"
+                                    "theme", "wallpaper" -> isCustomizationOpen = true
                                     "recycle" -> activeDialog = "recycle"
                                     "call" -> {
                                         try {
-                                            val intent = Intent(Intent.ACTION_DIAL)
-                                            context.startActivity(intent)
-                                        } catch (e: Exception) {
+                                            context.startActivity(Intent(Intent.ACTION_DIAL))
+                                        } catch (_: Exception) {
                                             Toast.makeText(context, "Cannot open dialer", Toast.LENGTH_SHORT).show()
                                         }
                                     }
@@ -223,26 +314,25 @@ fun DesktopScreen() {
                                             if (intent != null) {
                                                 context.startActivity(intent)
                                             } else {
-                                                val webIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
-                                                context.startActivity(webIntent)
+                                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
                                             }
                                         }
                                     }
                                     "network" -> {
                                         try {
                                             context.startActivity(Intent(android.provider.Settings.ACTION_WIFI_SETTINGS))
-                                        } catch (e: Exception) {}
+                                        } catch (_: Exception) {}
                                     }
                                     "settings" -> activeDialog = "settings"
                                 }
                             }
-                            .padding(4.dp)
+                            .padding(3.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(customization.iconSizeDp.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.4f)),
+                                .background(Color.Black.copy(alpha = 0.42f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -253,21 +343,58 @@ fun DesktopScreen() {
                                     "locked" -> Color(0xFFFFC107)
                                     "this_pc" -> Color(0xFF00B0FF)
                                     "flash" -> Color(0xFFFFEE58)
-                                    "theme" -> Color(0xFFCE93D8)
+                                    "theme", "wallpaper" -> Color(0xFFCE93D8)
                                     "call" -> Color(0xFF00BCD4)
                                     "whatsapp" -> Color(0xFF25D366)
                                     "youtube" -> Color(0xFFFF0000)
                                     "google" -> Color(0xFF4285F4)
                                     else -> Color.White
                                 },
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier.size((customization.iconSizeDp * 0.58f).dp)
                             )
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = shortcut.title,
-                            color = Color.Red,
-                            fontSize = 11.sp,
+                            color = activeLabelColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                // Built-in launcher apps (Piano, Drum Set, Tic-Tac-Toe, Memory, Snake)
+                items(BuiltInApps.all, key = { "builtin_${it.id}" }) { app ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { activeBuiltInApp = app.id }
+                            .padding(3.dp)
+                            .testTag("desktop_builtin_${app.id}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(customization.iconSizeDp.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(app.tint.copy(alpha = 0.22f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = app.icon,
+                                contentDescription = app.name,
+                                tint = app.tint,
+                                modifier = Modifier.size((customization.iconSizeDp * 0.58f).dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = app.name,
+                            color = activeLabelColor,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -283,14 +410,14 @@ fun DesktopScreen() {
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
                             .clickable { launchApp(app) }
-                            .padding(4.dp)
+                            .padding(3.dp)
                             .testTag("desktop_app_${app.packageName}")
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(48.dp)
+                                .size(customization.iconSizeDp.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(Color.Black.copy(alpha = 0.4f)),
+                                .background(Color.Black.copy(alpha = 0.42f)),
                             contentAlignment = Alignment.Center
                         ) {
                             val bitmap = app.bitmapIcon
@@ -298,22 +425,22 @@ fun DesktopScreen() {
                                 Image(
                                     bitmap = bitmap.asImageBitmap(),
                                     contentDescription = app.appName,
-                                    modifier = Modifier.size(34.dp)
+                                    modifier = Modifier.size((customization.iconSizeDp * 0.7f).dp)
                                 )
                             } else {
                                 Icon(
                                     imageVector = Icons.Default.Android,
                                     contentDescription = app.appName,
                                     tint = Color(0xFF00E676),
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier.size((customization.iconSizeDp * 0.58f).dp)
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(3.dp))
                         Text(
                             text = app.appName,
-                            color = Color.Red,
-                            fontSize = 11.sp,
+                            color = activeLabelColor,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -323,21 +450,61 @@ fun DesktopScreen() {
                 }
             }
 
-            // Right-side Widgets Stack
-            WidgetsStack(
+            // Right-side scrollable Widgets Stack + subtle long-press tip
+            Column(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight(),
-                onOpenSearch = {
-                    try {
-                        val intent = Intent(Intent.ACTION_WEB_SEARCH)
-                        context.startActivity(intent)
-                    } catch (e: Exception) {}
+                    .fillMaxHeight()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WidgetsStack(
+                    modifier = Modifier.fillMaxWidth(),
+                    widgetColor = activeTheme.widgetColor,
+                    accentColor = activeAccent,
+                    showSearch = customization.showSearchWidget,
+                    showClock = customization.showClockWidget,
+                    showMedia = customization.showMediaWidget,
+                    onOpenSearch = {
+                        try {
+                            context.startActivity(Intent(Intent.ACTION_WEB_SEARCH))
+                        } catch (_: Exception) {}
+                    }
+                )
+
+                // Quick button to also open customization with one tap
+                Surface(
+                    onClick = {
+                        closePopups()
+                        isCustomizationOpen = true
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.35f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp)
+                        .testTag("desktop_customize_chip")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(Icons.Default.Tune, contentDescription = null, tint = activeAccent, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Hold home screen to customize",
+                            color = Color.White.copy(alpha = 0.8f),
+                            fontSize = 10.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
-            )
+            }
         }
 
-        // Bottom Taskbar
+        // Bottom Taskbar (navigation keys minimized via immersive sticky mode)
         Taskbar(
             onToggleStartMenu = {
                 isAppsTrayOpen = false
@@ -346,22 +513,21 @@ fun DesktopScreen() {
             },
             onOpenBrowser = {
                 try {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com"))
-                    context.startActivity(intent)
-                } catch (e: Exception) {}
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com")))
+                } catch (_: Exception) {}
             },
             onOpenChat = {
                 try {
                     val intent = Intent(Intent.ACTION_MAIN).apply { addCategory(Intent.CATEGORY_APP_MESSAGING) }
                     context.startActivity(intent)
-                } catch (e: Exception) {
+                } catch (_: Exception) {
                     Toast.makeText(context, "Opening browser chat", Toast.LENGTH_SHORT).show()
                 }
             },
             onOpenCall = {
                 try {
                     context.startActivity(Intent(Intent.ACTION_DIAL))
-                } catch (e: Exception) {}
+                } catch (_: Exception) {}
             },
             onToggleAppsTray = {
                 isStartMenuOpen = false
@@ -374,9 +540,10 @@ fun DesktopScreen() {
                 isQuickPanelOpen = !isQuickPanelOpen
             },
             isAppsTrayOpen = isAppsTrayOpen,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
+            taskbarColor = activeTheme.taskbarColor,
+            accentColor = activeAccent,
+            transparent = customization.taskbarTransparent,
+            modifier = Modifier.align(Alignment.BottomCenter)
         )
 
         // Start Menu Drawer Overlay
@@ -388,9 +555,14 @@ fun DesktopScreen() {
             ) {
                 StartMenu(
                     apps = apps,
+                    accentColor = activeAccent,
                     onAppClick = { app ->
                         isStartMenuOpen = false
                         launchApp(app)
+                    },
+                    onBuiltInClick = { id ->
+                        isStartMenuOpen = false
+                        activeBuiltInApp = id
                     },
                     onOpenSettings = {
                         isStartMenuOpen = false
@@ -399,7 +571,6 @@ fun DesktopScreen() {
                     onDismiss = { isStartMenuOpen = false },
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .navigationBarsPadding()
                         .padding(start = 8.dp, bottom = 60.dp)
                 )
             }
@@ -437,7 +608,6 @@ fun DesktopScreen() {
                     onDismiss = { isAppsTrayOpen = false },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
                         .padding(end = 10.dp, bottom = 60.dp)
                 )
             }
@@ -454,10 +624,27 @@ fun DesktopScreen() {
                     onDismiss = { isQuickPanelOpen = false },
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
-                        .navigationBarsPadding()
                         .padding(end = 12.dp, bottom = 60.dp)
                 )
             }
+        }
+
+        // Long-Press Home Screen Customization Menu
+        if (isCustomizationOpen) {
+            HomeCustomizationSheet(
+                customization = customization,
+                onUpdate = { updateCustomization(it) },
+                onOpenMenu = { menuId ->
+                    when (menuId) {
+                        "quick_panel" -> isQuickPanelOpen = true
+                        "apps_tray" -> isAppsTrayOpen = true
+                        "start_menu" -> isStartMenuOpen = true
+                        else -> activeDialog = menuId
+                    }
+                },
+                onLaunchBuiltIn = { id -> activeBuiltInApp = id },
+                onDismiss = { isCustomizationOpen = false }
+            )
         }
 
         // Dialogs
@@ -465,7 +652,7 @@ fun DesktopScreen() {
             "this_pc" -> ThisPcDialog(onDismiss = { activeDialog = null })
             "locked" -> LockedAppsDialog(onDismiss = { activeDialog = null })
             "theme" -> ThemeDialog(
-                onThemeSelected = { currentTheme = it },
+                onThemeSelected = { updateCustomization(customization.copy(themeId = it)) },
                 onDismiss = { activeDialog = null }
             )
             "recycle" -> RecycleBinDialog(onDismiss = { activeDialog = null })
@@ -477,7 +664,7 @@ fun DesktopScreen() {
             "user" -> AlertDialog(
                 onDismissRequest = { activeDialog = null },
                 title = { Text("User Profile") },
-                text = { Text("Logged in as: PC Launcher Administrator\nDevice: Android Streaming Emulator") },
+                text = { Text("Logged in as: PC Launcher Administrator") },
                 confirmButton = { TextButton(onClick = { activeDialog = null }) { Text("OK") } }
             )
         }

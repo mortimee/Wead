@@ -19,19 +19,30 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.AppInfo
+import com.example.model.BuiltInApps
 
 @Composable
 fun StartMenu(
     apps: List<AppInfo>,
+    accentColor: Color = Color(0xFF0078D7),
     onAppClick: (AppInfo) -> Unit,
+    onBuiltInClick: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    val filteredBuiltIn = remember(searchQuery) {
+        if (searchQuery.isBlank()) BuiltInApps.all
+        else BuiltInApps.all.filter {
+            it.name.contains(searchQuery, ignoreCase = true) ||
+                it.category.contains(searchQuery, ignoreCase = true)
+        }
+    }
     val filteredApps = remember(apps, searchQuery) {
         if (searchQuery.isBlank()) apps
         else apps.filter { it.appName.contains(searchQuery, ignoreCase = true) }
@@ -39,10 +50,11 @@ fun StartMenu(
 
     Surface(
         modifier = modifier
-            .width(360.dp)
-            .height(520.dp)
+            .widthIn(max = 350.dp)
+            .fillMaxWidth(0.92f)
+            .heightIn(max = 520.dp)
             .clip(RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)),
-        color = Color(0xFF1E1E24).copy(alpha = 0.95f),
+        color = Color(0xFF1E1E24).copy(alpha = 0.96f),
         shadowElevation = 16.dp
     ) {
         Column(
@@ -50,16 +62,15 @@ fun StartMenu(
                 .fillMaxSize()
                 .padding(16.dp)
         ) {
-            // Search Bar
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Type here to search apps, settings...", color = Color.Gray, fontSize = 13.sp) },
+                placeholder = { Text("Search apps, piano, drums, games...", color = Color.Gray, fontSize = 13.sp) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Search", tint = Color.Gray) },
                 singleLine = true,
                 shape = RoundedCornerShape(8.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = Color(0xFF0078D7),
+                    focusedBorderColor = accentColor,
                     unfocusedBorderColor = Color.DarkGray,
                     focusedTextColor = Color.White,
                     unfocusedTextColor = Color.White,
@@ -69,18 +80,54 @@ fun StartMenu(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (filteredBuiltIn.isNotEmpty()) {
+                Text(
+                    text = "Built-In Music & Games",
+                    color = Color.White.copy(alpha = 0.9f),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 13.sp
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    filteredBuiltIn.forEach { item ->
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF2A2A34))
+                                .clickable { onBuiltInClick(item.id) }
+                                .padding(vertical = 8.dp, horizontal = 2.dp)
+                        ) {
+                            Icon(item.icon, contentDescription = item.name, tint = item.tint, modifier = Modifier.size(22.dp))
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = item.name,
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+            }
 
             Text(
                 text = "Pinned & Device Service Apps",
                 color = Color.White.copy(alpha = 0.9f),
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 13.sp
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            // Grid of Apps
             if (filteredApps.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -96,8 +143,8 @@ fun StartMenu(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filteredApps) { app ->
                         Column(
@@ -105,11 +152,11 @@ fun StartMenu(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
                                 .clickable { onAppClick(app) }
-                                .padding(6.dp)
+                                .padding(4.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(48.dp)
+                                    .size(46.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .background(Color(0xFF2D2D33)),
                                 contentAlignment = Alignment.Center
@@ -134,20 +181,19 @@ fun StartMenu(
                             Text(
                                 text = app.appName,
                                 color = Color.White,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 maxLines = 1,
-                                modifier = Modifier.widthIn(max = 64.dp)
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            Divider(color = Color.DarkGray)
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+            HorizontalDivider(color = Color.DarkGray)
+            Spacer(modifier = Modifier.height(10.dp))
 
-            // Bottom Profile & Settings Bar
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -163,7 +209,7 @@ fun StartMenu(
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .background(Color(0xFF0078D7), CircleShape),
+                            .background(accentColor, CircleShape),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(Icons.Default.Person, contentDescription = "User", tint = Color.White, modifier = Modifier.size(18.dp))

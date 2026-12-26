@@ -28,6 +28,9 @@ fun Taskbar(
     onToggleAppsTray: () -> Unit,
     onOpenQuickPanel: () -> Unit,
     isAppsTrayOpen: Boolean = false,
+    taskbarColor: Color = Color(0xFF1E1E24),
+    accentColor: Color = Color(0xFF0078D7),
+    transparent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var timeStr by remember { mutableStateOf("") }
@@ -46,8 +49,8 @@ fun Taskbar(
         modifier = modifier
             .fillMaxWidth()
             .height(54.dp),
-        color = Color(0xFF1E1E24).copy(alpha = 0.95f),
-        shadowElevation = 8.dp
+        color = taskbarColor.copy(alpha = if (transparent) 0.58f else 0.94f),
+        shadowElevation = if (transparent) 0.dp else 8.dp
     ) {
         Row(
             modifier = Modifier

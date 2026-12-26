@@ -1,6 +1,5 @@
 package com.example.ui.widgets
 
-import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
@@ -27,6 +26,11 @@ import java.util.*
 @Composable
 fun WidgetsStack(
     modifier: Modifier = Modifier,
+    widgetColor: Color = Color(0xFF1E4620),
+    accentColor: Color = Color(0xFF0078D7),
+    showSearch: Boolean = true,
+    showClock: Boolean = true,
+    showMedia: Boolean = true,
     onOpenSearch: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -43,7 +47,6 @@ fun WidgetsStack(
             currentTime = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now).lowercase()
             currentDate = SimpleDateFormat("EEEE, MMMM d, yyyy", Locale.getDefault()).format(now)
 
-            // Battery status
             try {
                 val batteryStatus: Intent? = IntentFilter(Intent.ACTION_BATTERY_CHANGED).let { filter ->
                     context.registerReceiver(null, filter)
@@ -51,14 +54,12 @@ fun WidgetsStack(
                 batteryLevel = batteryStatus?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 50
                 val status = batteryStatus?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
                 isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
-            } catch (e: Exception) {
-                // Ignore
+            } catch (_: Exception) {
             }
             delay(1000)
         }
     }
 
-    // Calculate RAM usage approx
     val runtime = Runtime.getRuntime()
     val maxMemoryMb = runtime.maxMemory() / (1024 * 1024)
     val totalMemoryMb = runtime.totalMemory() / (1024 * 1024)
@@ -74,196 +75,200 @@ fun WidgetsStack(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         // 1. Google Search Bar Widget
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(28.dp))
-                .clickable { onOpenSearch() },
-            color = Color.White.copy(alpha = 0.9f),
-            shadowElevation = 4.dp
-        ) {
-            Row(
+        if (showSearch) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .clip(RoundedCornerShape(28.dp))
+                    .clickable { onOpenSearch() },
+                color = Color.White.copy(alpha = 0.92f),
+                shadowElevation = 4.dp
             ) {
-                Icon(
-                    imageIcons.Search,
-                    contentDescription = "Search",
-                    tint = Color(0xFF4285F4),
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(
-                    text = "Say \"OK Google\"",
-                    color = Color.Gray,
-                    fontSize = 14.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageIcons.Mic,
-                    contentDescription = "Voice Search",
-                    tint = Color(0xFFEA4335),
-                    modifier = Modifier.size(20.dp)
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageIcons.Search,
+                        contentDescription = "Search",
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Say \"OK Google\"",
+                        color = Color.Gray,
+                        fontSize = 13.sp,
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageIcons.Mic,
+                        contentDescription = "Voice Search",
+                        tint = Color(0xFFEA4335),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
-        // 2. Clock & Date Widget (Dark Green background style from screenshot)
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)),
-            color = Color(0xFF1E4620).copy(alpha = 0.85f),
-            shadowElevation = 4.dp
-        ) {
-            Column(
+        // 2. Clock, Battery & RAM Widget
+        if (showClock) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                color = widgetColor.copy(alpha = 0.88f),
+                shadowElevation = 4.dp
             ) {
-                Text(
-                    text = currentTime.ifEmpty { "10:17 pm" },
-                    color = Color.White,
-                    fontSize = 32.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = currentDate.ifEmpty { "Friday, December 25, 2026" },
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 13.sp
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-                Divider(color = Color.White.copy(alpha = 0.2f), thickness = 1.dp)
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Battery Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp)
                 ) {
-                    Icon(
-                        imageIcons.Battery,
-                        contentDescription = "Battery",
-                        tint = Color.Green,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "$batteryLevel% ${if (isCharging) "Charging" else ""}",
+                        text = currentTime.ifEmpty { "10:17 pm" },
                         color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                }
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // RAM Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageIcons.Memory,
-                        contentDescription = "RAM",
-                        tint = Color(0xFF64B5F6),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "RAM  $ramUsedStr / $ramTotalStr",
-                        color = Color.White,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
+                        text = currentDate.ifEmpty { "Friday, December 25, 2026" },
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 12.sp
                     )
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.2f), thickness = 1.dp)
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageIcons.Battery,
+                            contentDescription = "Battery",
+                            tint = Color(0xFF00E676),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "$batteryLevel% ${if (isCharging) "Charging" else ""}",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageIcons.Memory,
+                            contentDescription = "RAM",
+                            tint = accentColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "RAM  $ramUsedStr / $ramTotalStr",
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }
 
         // 3. Media Player Widget
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp)),
-            color = Color.Black.copy(alpha = 0.6f),
-            shadowElevation = 4.dp
-        ) {
-            Column(
+        if (showMedia) {
+            Surface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
+                    .clip(RoundedCornerShape(16.dp)),
+                color = widgetColor.copy(alpha = 0.72f),
+                shadowElevation = 4.dp
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(Color.DarkGray),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Icon(
-                            imageIcons.MusicNote,
-                            contentDescription = "Music",
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageIcons.MusicNote,
+                                contentDescription = "Music",
+                                tint = accentColor,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "PC Launcher Audio",
+                                color = Color.White,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = if (isPlayingMusic) "Ready to play" else "Paused",
+                                color = Color.White.copy(alpha = 0.7f),
+                                fontSize = 10.sp
+                            )
+                        }
                     }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Download HEAVEN PARTEKERS...",
-                            color = Color.White,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Text(
-                            text = "<unknown>",
-                            color = Color.White.copy(alpha = 0.7f),
-                            fontSize = 11.sp
-                        )
-                    }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageIcons.SkipPrevious,
-                            contentDescription = "Previous",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    IconButton(onClick = { isPlayingMusic = !isPlayingMusic }) {
-                        Icon(
-                            if (isPlayingMusic) imageIcons.Pause else imageIcons.Play,
-                            contentDescription = "Play/Pause",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    IconButton(onClick = {}) {
-                        Icon(
-                            imageIcons.SkipNext,
-                            contentDescription = "Next",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
-                        )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(onClick = {}) {
+                            Icon(
+                                imageIcons.SkipPrevious,
+                                contentDescription = "Previous",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        IconButton(onClick = { isPlayingMusic = !isPlayingMusic }) {
+                            Icon(
+                                if (isPlayingMusic) imageIcons.Pause else imageIcons.Play,
+                                contentDescription = "Play/Pause",
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                        IconButton(onClick = {}) {
+                            Icon(
+                                imageIcons.SkipNext,
+                                contentDescription = "Next",
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
             }
